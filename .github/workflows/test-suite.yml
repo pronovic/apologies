@@ -26,6 +26,7 @@ jobs:
     uses: pronovic/gha-shared-workflows/.github/workflows/uv-build-and-test.yml@runner-capacity
     secrets: inherit
     with:
+      ignore-runner-unavailable: true
       matrix-os-version: "[ 'macos-latest' ]"
       matrix-python-version: "[ '3.15', '3.15t' ]"  # only run MacOS tests on latest Python
   windows-build-and-test:
@@ -33,6 +34,7 @@ jobs:
     uses: pronovic/gha-shared-workflows/.github/workflows/uv-build-and-test.yml@runner-capacity
     secrets: inherit
     with:
+      ignore-runner-unavailable: true
       matrix-os-version: "[ 'windows-latest' ]"
       matrix-python-version: "[ '3.15', '3.15t' ]"  # only run Windows tests on latest Python
   release:
