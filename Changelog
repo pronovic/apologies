@@ -1,4 +1,4 @@
-Version 0.4.4     unreleased
+Version 0.4.4     25 Dec 2026
 
 	* Update certifi to address compromised emSign eMudhra intermediate certs.
 	* Update sphinx, sphinx-autoapi & docutils to address CVE-2026-144963.
