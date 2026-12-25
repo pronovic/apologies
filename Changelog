@@ -2,6 +2,7 @@ Version 0.4.4     unreleased
 
 	* Update certifi to address compromised emSign eMudhra intermediate certs.
 	* Update sphinx, sphinx-autoapi & docutils to address CVE-2026-144963.
+	* Move to @v11 of shared workflows to handle MacOS runner capacity limits.
 
 Version 0.4.3     26 Sep 2026
 
