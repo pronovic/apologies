@@ -14,7 +14,7 @@ concurrency:
 jobs:
   linux-build-and-test:
     name: "Linux"
-    uses: pronovic/gha-shared-workflows/.github/workflows/uv-build-and-test.yml@runner-capacity
+    uses: pronovic/gha-shared-workflows/.github/workflows/uv-build-and-test.yml@update-pins
     secrets: inherit
     with:
       matrix-os-version: "[ 'ubuntu-latest' ]"
@@ -23,7 +23,7 @@ jobs:
       persist-python-version: "3.12"  # persist artifacts for the oldest supported Python version
   macos-build-and-test:
     name: "MacOS"
-    uses: pronovic/gha-shared-workflows/.github/workflows/uv-build-and-test.yml@runner-capacity
+    uses: pronovic/gha-shared-workflows/.github/workflows/uv-build-and-test.yml@update-pins
     secrets: inherit
     with:
       ignore-runner-unavailable: true
@@ -31,7 +31,7 @@ jobs:
       matrix-python-version: "[ '3.15', '3.15t' ]"  # only run MacOS tests on latest Python
   windows-build-and-test:
     name: "Windows"
-    uses: pronovic/gha-shared-workflows/.github/workflows/uv-build-and-test.yml@runner-capacity
+    uses: pronovic/gha-shared-workflows/.github/workflows/uv-build-and-test.yml@update-pins
     secrets: inherit
     with:
       ignore-runner-unavailable: true
@@ -40,7 +40,7 @@ jobs:
   release:
     name: "Release"
     if: github.ref_type == 'tag'
-    uses: pronovic/gha-shared-workflows/.github/workflows/release.yml@runner-capacity
+    uses: pronovic/gha-shared-workflows/.github/workflows/release.yml@update-pins
     needs: [ linux-build-and-test, macos-build-and-test, windows-build-and-test ]
     secrets: inherit
     with:
