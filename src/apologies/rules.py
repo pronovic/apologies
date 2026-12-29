@@ -8,7 +8,7 @@ Implements rules related to game play.
 import uuid
 from enum import Enum
 
-from attrs import define, field, frozen
+from attrs import define, evolve, field, frozen
 
 from apologies.game import (
     ADULT_HAND,
@@ -283,6 +283,23 @@ class BoardRules:
         return None
 
     @staticmethod
+    def _get_pawn(all_pawns: list[Pawn], prototype: Pawn) -> Pawn:
+        """Return the pawn with the same color and index, which must exist."""
+        return next(pawn for pawn in all_pawns if pawn.color == prototype.color and pawn.index == prototype.index)
+
+    @staticmethod
+    def _apply(all_pawns: list[Pawn], move: Move) -> list[Pawn]:
+        """Return a copy of the pawns as they would be after executing a move."""
+        board = [evolve(pawn, position=evolve(pawn.position)) for pawn in all_pawns]
+        for action in move.actions + move.side_effects:
+            pawn = BoardRules._get_pawn(board, action.pawn)
+            if action.actiontype == ActionType.MOVE_TO_START:
+                pawn.position.move_to_start()
+            elif action.actiontype == ActionType.MOVE_TO_POSITION and action.position:
+                pawn.position.move_to_position(action.position)
+        return board
+
+    @staticmethod
     def _move_circle(color: PlayerColor, card: Card, pawn: Pawn, all_pawns: list[Pawn]) -> list[Move]:
         # For start-related cards, a pawn in the start area can move to the associated
         # circle position if that position is not occupied by another pawn of the same color.
@@ -332,22 +349,32 @@ class BoardRules:
     @staticmethod
     def _move_split(color: PlayerColor, card: Card, pawn: Pawn, all_pawns: list[Pawn]) -> list[Move]:
         # For the 7 card, we can split up the move between two different pawns.
-        # Any combination of 7 forward moves is legal, as long as the resulting position
-        # is not occupied by another pawn of the same color.
+        # Any combination of 7 forward moves is legal, as long as both halves are legal
+        # when played one after the other.  The first pawn moves (including any slide and
+        # bumps) before the second pawn does.  The opposite order is generated when this
+        # method is called for the other pawn.
         moves: list[Move] = []
         for other in all_pawns:
             if other != pawn and other.color == color and not other.position.home and not other.position.start:
                 for left, right in [(1, 6), (2, 5), (3, 4), (4, 3), (5, 2), (6, 1)]:  # legal ways to split up a move of 7
-                    left_moves = BoardRules._move_simple(color, card, pawn, [p for p in all_pawns if p != other], left)
-                    right_moves = BoardRules._move_simple(color, card, other, [p for p in all_pawns if p != other], right)
-                    if left_moves and right_moves:
-                        moves.append(
-                            Move(
-                                card,
-                                actions=left_moves[0].actions + right_moves[0].actions,
-                                side_effects=left_moves[0].side_effects + right_moves[0].side_effects,
+                    for first in BoardRules._move_simple(color, card, pawn, all_pawns, left):
+                        BoardRules._augment_with_slides(all_pawns, [first])
+                        board = BoardRules._apply(all_pawns, first)
+                        # if the first half bumped the other pawn back to start, it has no legal second half
+                        for second in BoardRules._move_simple(color, card, BoardRules._get_pawn(board, other), board, right):
+                            BoardRules._augment_with_slides(board, [second])
+                            moves.append(
+                                Move(
+                                    card,
+                                    actions=first.actions + second.actions,
+                                    side_effects=first.side_effects
+                                    # refer to pawns as they were before the move, not partway through it
+                                    + [
+                                        evolve(bump, pawn=BoardRules._get_pawn(all_pawns, bump.pawn))
+                                        for bump in second.side_effects
+                                    ],
+                                )
                             )
-                        )
         return moves
 
     @staticmethod
@@ -392,22 +419,27 @@ class BoardRules:
     @staticmethod
     def _augment_with_slides(all_pawns: list[Pawn], moves: list[Move]) -> None:
         """Augument any legal moves with additional side-effects that occur as a result of slides."""
+        # Applying this again to an already-augmented move has no effect, because no pawn is left on a slide start
         for move in moves:  # ruff: ignore[too-many-nested-blocks]
+            # Slides are resolved against the board as it stands once every pawn in the move has been moved
+            board = BoardRules._apply(all_pawns, move)
             for action in move.actions:
                 if action.actiontype == ActionType.MOVE_TO_POSITION:  # look at any move to a position on the board
-                    # The moving pawn has left its old square, so it can't be bumped by its own slide
-                    others = [p for p in all_pawns if (p.color, p.index) != (action.pawn.color, action.pawn.index)]
                     for color in [color for color in PlayerColor if color != action.pawn.color]:  # any color other than the pawn's
                         for start, end in SLIDE[color]:  # look at all slides with this color
                             if action.position and action.position.square == start:  # if the pawn landed on the start of the slide
                                 action.position.move_to_square(end)  # move the pawn to the end of the slide
+                                slider = BoardRules._get_pawn(board, action.pawn)
+                                others = [p for p in board if p is not slider]
                                 for square in range(start + 1, end + 1):  # and then bump any pawns that were already on the slide
                                     # Note: in this one case, a pawn can bump another pawn of the same color
                                     pawn = BoardRules._find_pawn(others, Position().move_to_square(square))
                                     if pawn:
-                                        bump = Action(ActionType.MOVE_TO_START, pawn)
-                                        if bump not in move.actions:
-                                            move.side_effects.append(bump)
+                                        pawn.position.move_to_start()
+                                        move.side_effects.append(
+                                            Action(ActionType.MOVE_TO_START, BoardRules._get_pawn(all_pawns, pawn))
+                                        )
+                                slider.position.move_to_square(end)
 
 
 # noinspection PyProtectedMember

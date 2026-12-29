@@ -757,9 +757,9 @@ class TestLegalMoves:
             Move(card, actions=[_square(pawn, 13)], side_effects=[]),  # move our pawn 7
             Move(card, actions=[_square(pawn, 7), _square(other1, 15)], side_effects=[]),  # split (1, 6)
             Move(card, actions=[_square(pawn, 8), _square(other1, 14)], side_effects=[]),  # split (2, 5)
-            Move(card, actions=[_square(pawn, 9), _square(other1, 13)], side_effects=[]),  # split (3, 4)
+            # Red0 can't move 3 first, because pawn[1] still lives on square 9 (the other order is valid)
             Move(card, actions=[_square(pawn, 10), _square(other1, 12)], side_effects=[]),  # split (4, 3)
-            Move(card, actions=[_square(pawn, 11), _square(other1, 11)], side_effects=[]),  # split (5, 2)
+            # the split (5, 2) is disallowed because both pawns would end up on square 11
             Move(card, actions=[_square(pawn, 12), _square(other1, 10)], side_effects=[]),  # split (6, 1)
             Move(card, actions=[_square(pawn, 7), _square(other2, 1)], side_effects=[]),  # split (1, 6)
             Move(card, actions=[_square(pawn, 8), _square(other2, 0)], side_effects=[]),  # split (2, 5)
@@ -999,3 +999,68 @@ class TestLegalMoves:
         game.players[RED].pawns[0].position.move_to_square(square)
         card, pawn, _, moves = _legal_moves(RED, game, 0, cardtype)
         assert Move(card, actions=[_square(pawn, end)], side_effects=[]) in moves
+
+
+def _outcomes(view, moves, *pawns):
+    """Where the passed-in pawns end up after each move."""
+    results = [Rules.evaluate_move(view, move) for move in moves]
+    return [tuple(str(result.get_pawn(pawn).position) for pawn in pawns) for result in results]
+
+
+class TestMovesWithTwoPawns:
+    """Moves that relocate two pawns, where the second must account for what the first did."""
+
+    def test_split_pawns_cannot_share_a_square(self):
+        game = _setup_game()
+        game.players[RED].pawns[0].position.move_to_square(40)
+        game.players[RED].pawns[1].position.move_to_square(41)
+        _, pawn, view, moves = _legal_moves(RED, game, 0, "7")
+        outcomes = _outcomes(view, moves, pawn, view.player.pawns[1])
+        assert [first for first, second in outcomes if first == second] == []
+
+    def test_split_slide_does_not_bump_pawn_that_already_left(self):
+        game = _setup_game()
+        game.players[RED].pawns[0].position.move_to_square(13)
+        game.players[RED].pawns[1].position.move_to_square(18)  # on the blue slide
+        _, pawn, view, moves = _legal_moves(RED, game, 1, "7")
+        # Red1 moves 4 off of the slide, then Red0 moves 3 onto its start
+        assert ("square 22", "square 19") in _outcomes(view, moves, pawn, view.player.pawns[0])
+
+    def test_split_slide_bumps_pawn_that_just_arrived(self):
+        game = _setup_game()
+        game.players[RED].pawns[0].position.move_to_square(12)
+        game.players[RED].pawns[1].position.move_to_square(14)
+        _, pawn, view, moves = _legal_moves(RED, game, 1, "7")
+        # Red1 moves 3 onto the blue slide, then Red0 moves 4 onto its start
+        assert ("start", "square 19") in _outcomes(view, moves, pawn, view.player.pawns[0])
+
+    def test_split_can_move_into_square_just_vacated(self):
+        game = _setup_game()
+        game.players[RED].pawns[0].position.move_to_square(22)
+        game.players[RED].pawns[1].position.move_to_square(18)
+        _, pawn, view, moves = _legal_moves(RED, game, 0, "7")
+        # Red0 moves 3, then Red1 moves 4 into the square Red0 left
+        assert ("square 25", "square 22") in _outcomes(view, moves, pawn, view.player.pawns[1])
+
+    def test_swap_slide_bumps_swapped_pawn(self):
+        game = _setup_game()
+        game.players[RED].pawns[0].position.move_to_square(17)  # on the blue slide
+        game.players[BLUE].pawns[0].position.move_to_square(16)  # blue rests on its own slide start
+        _, pawn, view, moves = _legal_moves(RED, game, 0, "11")
+        # Red0 swaps to 16 and slides over Blue0, which is now at 17
+        assert ("square 19", "start") in _outcomes(view, moves, pawn, view.opponents[BLUE].pawns[0])
+
+    @pytest.mark.parametrize(
+        "squares,index,invalid",
+        [
+            [[13, 18], 0, ("square 19", "start")],  # Red0 moving first slides over Red1
+            [[22, 18], 1, ("square 22", "square 25")],  # Red1 moving first is blocked by Red0
+        ],
+    )
+    def test_split_excludes_invalid_order(self, squares, index, invalid):
+        game = _setup_game()
+        game.players[RED].pawns[0].position.move_to_square(squares[0])
+        game.players[RED].pawns[1].position.move_to_square(squares[1])
+        _, pawn, view, moves = _legal_moves(RED, game, index, "7")
+        other = view.player.pawns[1 - index]
+        assert invalid not in _outcomes(view, moves, pawn, other)
