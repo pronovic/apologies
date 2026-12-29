@@ -226,6 +226,16 @@ class TestEngine:
         assert e.value is exception
         assert engine._game is copy  # we replace with a copy of original if method raises exception
 
+    def test_play_next_failed_keeps_turn(self):
+        engine = TestEngine._create_engine()
+
+        with patch.object(Engine, "choose_next_move", side_effect=ValueError("Hello")):
+            for _ in range(3):  # every retry is a turn for the same player
+                with pytest.raises(ValueError):
+                    engine.play_next()
+
+        assert engine.next_turn()[0] == PlayerColor.RED
+
     # noinspection PyUnresolvedReferences
     def test_play_next_standard_forfeit(self):
         engine = TestEngine._create_engine()

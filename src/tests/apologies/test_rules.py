@@ -977,3 +977,25 @@ class TestLegalMoves:
         game.players[YELLOW].pawns[2].position.move_to_square(18)
         card, pawn, view, moves = _legal_moves(RED, game, 0, "1")
         assert moves == [Move(card, actions=[_square(pawn, 19)], side_effects=[_bump(view, RED, 1), _bump(view, YELLOW, 2)])]
+
+    @patch("apologies.rules.uuid.uuid4", new=_UUID)
+    def test_construct_legal_moves_safe_zone_other_color(self):
+        # Safe zones are per color, so an opponent at the same safe index is not in the way
+        game = _setup_game()
+        game.players[RED].pawns[0].position.move_to_safe(0)
+        game.players[YELLOW].pawns[0].position.move_to_safe(1)
+        card, pawn, _, moves = _legal_moves(RED, game, 0, "1")
+        assert moves == [Move(card, actions=[_safe(pawn, 1)], side_effects=[])]
+
+    @pytest.mark.parametrize(
+        "square,cardtype,end",
+        [
+            [17, "10", 19],  # back 1 onto the start of the blue slide at 16
+            [28, "4", 28],  # back 4 onto the start of the blue slide at 24
+        ],
+    )
+    def test_construct_legal_moves_slide_does_not_bump_self(self, square, cardtype, end):
+        game = _setup_game()
+        game.players[RED].pawns[0].position.move_to_square(square)
+        card, pawn, _, moves = _legal_moves(RED, game, 0, cardtype)
+        assert Move(card, actions=[_square(pawn, end)], side_effects=[]) in moves
