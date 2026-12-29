@@ -1,3 +1,6 @@
+# Temporary working directory
+/tmp
+
 # Compiled Python code
 __pycache__
 
