@@ -312,7 +312,9 @@ class BoardRules:
                 if target.home or target.start:  # by definition, there can't be a conflict going to home or start
                     moves.append(Move(card, actions=[Action(ActionType.MOVE_TO_POSITION, pawn, target)]))
                 else:
-                    conflict = BoardRules._find_pawn(all_pawns, target)
+                    # Safe squares are indexed per color, but position equality ignores color
+                    candidates = all_pawns if target.safe is None else [p for p in all_pawns if p.color == color]
+                    conflict = BoardRules._find_pawn(candidates, target)
                     if not conflict:
                         moves.append(Move(card, actions=[Action(ActionType.MOVE_TO_POSITION, pawn, target)]))
                     elif conflict and conflict.color != color:
@@ -393,13 +395,15 @@ class BoardRules:
         for move in moves:  # ruff: ignore[too-many-nested-blocks]
             for action in move.actions:
                 if action.actiontype == ActionType.MOVE_TO_POSITION:  # look at any move to a position on the board
+                    # The moving pawn has left its old square, so it can't be bumped by its own slide
+                    others = [p for p in all_pawns if (p.color, p.index) != (action.pawn.color, action.pawn.index)]
                     for color in [color for color in PlayerColor if color != action.pawn.color]:  # any color other than the pawn's
                         for start, end in SLIDE[color]:  # look at all slides with this color
                             if action.position and action.position.square == start:  # if the pawn landed on the start of the slide
                                 action.position.move_to_square(end)  # move the pawn to the end of the slide
                                 for square in range(start + 1, end + 1):  # and then bump any pawns that were already on the slide
                                     # Note: in this one case, a pawn can bump another pawn of the same color
-                                    pawn = BoardRules._find_pawn(all_pawns, Position().move_to_square(square))
+                                    pawn = BoardRules._find_pawn(others, Position().move_to_square(square))
                                     if pawn:
                                         bump = Action(ActionType.MOVE_TO_START, pawn)
                                         if bump not in move.actions:
